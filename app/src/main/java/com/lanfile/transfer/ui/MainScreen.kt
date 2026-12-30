@@ -1,10 +1,14 @@
 ﻿package com.lanfile.transfer.ui
 
+import com.lanfile.transfer.model.SharedText
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -214,7 +218,8 @@ fun MainScreen(
             )
 
             if (serverState.status == ServerStatus.RUNNING) {
-                AccessCard(state = serverState, onCopy = { copyAddress(context, it) })
+                AccessCard(state = serverState, onCopy = { copyText(context, it, "访问地址") })
+                serverState.sharedText?.let { SharedTextSection(it) }
             } else {
                 GuideCard()
             }
@@ -369,6 +374,7 @@ private fun StatusCard(
                 Spacer(Modifier.width(8.dp))
                 Text("停止文件接收", fontSize = 15.sp)
             }
+            if (running) BackgroundTransferOptions()
         } else {
             Button(
                 onClick = onStart,
@@ -380,6 +386,38 @@ private fun StatusCard(
                 Text("启动文件接收", fontSize = 15.sp)
             }
         }
+    }
+}
+
+@Composable
+private fun BackgroundTransferOptions() {
+    val context = LocalContext.current
+    val power = context.getSystemService(PowerManager::class.java)
+    fun exempt() = power?.isIgnoringBatteryOptimizations(context.packageName) == true
+    var unrestricted by remember { mutableStateOf(exempt()) }
+    val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        unrestricted = exempt()
+    }
+    Spacer(Modifier.height(8.dp))
+    Text(
+        if (unrestricted) "已允许后台运行。熄屏接收会增加耗电，用完请停止服务。"
+        else "熄屏接收会增加耗电。若后台传输暂停，请允许应用在后台运行。",
+        fontSize = 12.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    if (!unrestricted) {
+        TextButton(onClick = {
+            val uri = Uri.fromParts("package", context.packageName, null)
+            try {
+                settings.launch(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, uri))
+            } catch (_: RuntimeException) {
+                try {
+                    settings.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
+                } catch (_: RuntimeException) {
+                    Toast.makeText(context, "请在系统设置中允许本应用后台运行", Toast.LENGTH_LONG).show()
+                }
+            }
+        }) { Text("允许后台运行") }
     }
 }
 
@@ -877,12 +915,67 @@ private fun PortDialog(
     )
 }
 
-private fun copyAddress(context: Context, url: String) {
+@Composable
+private fun SharedTextSection(session: SharedText) {
+    val context = LocalContext.current
+    val latest by session.text.collectAsState()
+    var draft by remember(session) { mutableStateOf<String?>(null) }
+    var base by remember(session) { mutableStateOf("") }
+    LaunchedEffect(latest) { if (draft == latest) draft = null }
+    val value = draft ?: latest
+    val changed = draft != null && value != latest
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("共享文本", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            TextButton(enabled = value.isNotEmpty(), onClick = { copyText(context, value, "文本") }) {
+                Text("复制")
+            }
+            TextButton(enabled = value.isNotEmpty(), onClick = {
+                if (draft == null) base = latest
+                draft = if (latest.isEmpty()) null else ""
+            }) { Text("清空") }
+        }
+        OutlinedTextField(
+            value = value,
+            onValueChange = {
+                if (draft == null) base = latest
+                draft = it.takeUnless { it == latest }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 3,
+            maxLines = 7,
+            placeholder = { Text("输入或粘贴文本，点击发送即可共享") }
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when {
+                    !changed -> "本次服务内共享 · 64 KB"
+                    base != latest -> "其他设备已更新，发送将覆盖"
+                    else -> "尚未发送"
+                },
+                modifier = Modifier.weight(1f),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (draft != null) {
+                TextButton(onClick = { draft = null }) { Text("恢复最新") }
+            }
+            Button(enabled = changed, onClick = {
+                if (session.publish(value)) draft = null
+                else Toast.makeText(context, "文本超过 64 KB，请缩短后重试", Toast.LENGTH_SHORT).show()
+            }) { Text(if (value.isEmpty() && changed) "发送空白" else "发送") }
+        }
+    }
+}
+
+private fun copyText(context: Context, value: String, label: String) {
     try {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("局域网文件接收地址", url))
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            Toast.makeText(context, "已复制访问地址", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "已复制$label", Toast.LENGTH_SHORT).show()
         }
     } catch (t: Throwable) {
         Toast.makeText(context, "复制失败", Toast.LENGTH_SHORT).show()

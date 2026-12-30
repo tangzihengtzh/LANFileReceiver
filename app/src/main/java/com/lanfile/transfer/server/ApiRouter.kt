@@ -1,6 +1,8 @@
 ﻿package com.lanfile.transfer.server
 
 import android.content.Context
+import com.lanfile.transfer.BuildConfig
+import com.lanfile.transfer.model.SharedText
 import com.lanfile.transfer.model.TransferStatus
 import com.lanfile.transfer.repository.ShareRepository
 import com.lanfile.transfer.repository.TransferRepository
@@ -24,6 +26,7 @@ class ApiRouter(
     private val storage: FileStorageManager,
     private val repository: TransferRepository,
     shareRepository: ShareRepository,
+    private val sharedText: SharedText,
     private val sessions: SessionStore,
     private val tokenProvider: () -> String,
     private val deviceNameProvider: () -> String
@@ -78,6 +81,8 @@ class ApiRouter(
 
             request.method == "POST" && request.path == "/api/upload" ->
                 uploadHandler.handle(request, response)
+
+            request.path == "/api/text" -> handleText(request, response)
 
             request.path.startsWith("/api/files") -> shareHandler.handle(request, response)
 
@@ -179,6 +184,23 @@ class ApiRouter(
 
     // ---------------- API ----------------
 
+    private fun handleText(request: HttpRequest, response: HttpResponseWriter) {
+        when {
+            request.method == "GET" -> response.sendText(200, sharedText.text.value)
+            request.method != "POST" -> response.sendText(405, "仅支持 GET 和 POST")
+            request.contentLength < 0 -> response.sendText(411, "缺少 Content-Length")
+            request.contentLength > SharedText.MAX_BYTES -> response.sendText(413, "文本超过 64 KB")
+            else -> {
+                val value = if (request.contentLength == 0L) "" else request.readBodyText(SharedText.MAX_BYTES)
+                when {
+                    value == null -> response.sendText(400, "文本接收不完整")
+                    !sharedText.publish(value) -> response.sendText(413, "文本超过 64 KB")
+                    else -> response.sendBytes(204, null, EMPTY_BYTES)
+                }
+            }
+        }
+    }
+
     private fun serveStatus(response: HttpResponseWriter) {
         val state = repository.serverState.value
         val addresses = state.addresses.joinToString(",") { "\"${it.ip}\"" }
@@ -186,7 +208,7 @@ class ApiRouter(
             append('{')
             append("\"status\":\"running\"")
             append(",\"deviceName\":").append(UploadHandler.jsonString(deviceNameProvider()))
-            append(",\"version\":").append(UploadHandler.jsonString(VERSION))
+            append(",\"version\":").append(UploadHandler.jsonString(BuildConfig.VERSION_NAME))
             append(",\"port\":").append(state.port)
             append(",\"addresses\":[").append(addresses).append(']')
             append(",\"connectedDevices\":").append(repository.connectedDevices.value)
@@ -219,7 +241,6 @@ class ApiRouter(
     }
 
     companion object {
-        const val VERSION = "0.2"
         private const val HTML_CONTENT_TYPE = "text/html; charset=utf-8"
         private const val JS_CONTENT_TYPE = "application/javascript; charset=utf-8"
         private const val CSS_CONTENT_TYPE = "text/css; charset=utf-8"

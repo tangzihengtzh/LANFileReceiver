@@ -1,5 +1,7 @@
 ﻿package com.lanfile.transfer.server
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,15 +9,18 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import com.lanfile.transfer.LanApplication
 import com.lanfile.transfer.MainActivity
 import com.lanfile.transfer.R
+import com.lanfile.transfer.model.SharedText
 import com.lanfile.transfer.network.NetworkUtils
 import com.lanfile.transfer.repository.TransferRepository
 import com.lanfile.transfer.storage.FileStorageManager
@@ -26,7 +31,7 @@ import java.net.BindException
 
 /**
  * 承载 HTTP Server 的前台服务。
- * 只要用户没有主动停止，切到后台/锁屏后传输仍会继续。
+ * 服务运行期间保持 CPU 唤醒，以便在熄屏时接收新的局域网请求。
  */
 class ServerService : Service() {
 
@@ -36,6 +41,7 @@ class ServerService : Service() {
     private val config: ServerConfig
         get() = (application as LanApplication).config
 
+    private var wakeLock: PowerManager.WakeLock? = null
     private var server: HttpServer? = null
     private var sessions: SessionStore? = null
 
@@ -95,7 +101,9 @@ class ServerService : Service() {
         val token = TokenGenerator.generate()
         val sessions = SessionStore()
         this.sessions = sessions
+        val sharedText = SharedText()
         val router = ApiRouter(
+            sharedText = sharedText,
             context = this,
             storage = FileStorageManager(this),
             repository = repository,
@@ -118,9 +126,10 @@ class ServerService : Service() {
             return
         }
 
+        acquireWakeLock()
         server = httpServer
         running = true
-        repository.setServerRunning(port, token, addresses)
+        repository.setServerRunning(port, token, addresses, sharedText)
 
         val first = addresses.firstOrNull()
         val text = if (first != null) {
@@ -131,7 +140,23 @@ class ServerService : Service() {
         notify(buildNotification(text))
     }
 
+    // 用户可随时从应用或通知停止服务。空闲时仍要监听下一台设备，不能按单次传输超时释放。
+    @SuppressLint("WakelockTimeout")
+    private fun acquireWakeLock() {
+        try {
+            val power = getSystemService(PowerManager::class.java) ?: return
+            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LANFileReceiver:Server").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (e: RuntimeException) {
+            AppLog.w(AppLog.SERVER, "无法保持 CPU 唤醒，熄屏后传输可能受限", e)
+        }
+    }
+
     private fun stopServer() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
         if (server == null && !running) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             return
@@ -163,7 +188,7 @@ class ServerService : Service() {
         return when {
             model.isBlank() -> "Android 手机"
             model.lowercase().startsWith(manufacturer.lowercase()) -> model
-            manufacturer.isBlank() -> model
+            manufacturer.isBlank() || manufacturer == Build.UNKNOWN -> model
             else -> "$manufacturer $model"
         }
     }
@@ -214,6 +239,9 @@ class ServerService : Service() {
     }
 
     private fun notify(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
         try {
             NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification)
         } catch (t: Throwable) {
@@ -223,7 +251,7 @@ class ServerService : Service() {
 
     private fun startForegroundCompat(notification: Notification): Boolean {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
         } else {
             0
         }

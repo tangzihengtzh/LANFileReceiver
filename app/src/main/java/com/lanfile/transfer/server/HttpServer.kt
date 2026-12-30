@@ -54,7 +54,7 @@ class HttpRequest(
         var read = 0
         while (read < buffer.size) {
             val count = input.read(buffer, read, buffer.size - read)
-            if (count < 0) break
+            if (count < 0) return null
             read += count
         }
         return String(buffer, 0, read, Charsets.UTF_8)

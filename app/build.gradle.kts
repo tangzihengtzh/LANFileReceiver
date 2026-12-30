@@ -7,12 +7,16 @@ android {
     namespace = "com.lanfile.transfer"
     compileSdk = 36
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "com.lanfile.transfer"
         minSdk = 24
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.3"
+        versionCode = 5
+        versionName = "0.4"
     }
 
     buildTypes {

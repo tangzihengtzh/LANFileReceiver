@@ -1,5 +1,6 @@
 package com.lanfile.transfer.repository
 
+import com.lanfile.transfer.model.SharedText
 import android.os.SystemClock
 import com.lanfile.transfer.model.LanAddress
 import com.lanfile.transfer.model.ServerState
@@ -39,12 +40,13 @@ class TransferRepository {
         }
     }
 
-    fun setServerRunning(port: Int, token: String, addresses: List<LanAddress>) {
+    fun setServerRunning(port: Int, token: String, addresses: List<LanAddress>, sharedText: SharedText) {
         _serverState.update {
             ServerState(
                 status = ServerStatus.RUNNING,
                 port = port,
                 token = token,
+                sharedText = sharedText,
                 addresses = addresses
             )
         }

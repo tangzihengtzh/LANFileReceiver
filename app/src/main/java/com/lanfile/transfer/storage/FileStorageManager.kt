@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.annotation.RequiresApi
 import com.lanfile.transfer.util.AppLog
 import java.io.File
 import java.io.FileOutputStream
@@ -82,6 +83,7 @@ class FileStorageManager(private val context: Context) {
         fun abort()
     }
 
+    @RequiresApi(Build.VERSION_CODES.Q)
     private inner class MediaStoreDestination(
         private val requestedName: String,
         private val mimeType: String

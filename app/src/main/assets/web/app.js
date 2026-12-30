@@ -57,6 +57,9 @@
 
   function showGate(message) {
     authenticated = false;
+    textSection.hidden = true;
+    textRequest++;
+    sending = false;
     if (!gate.hidden) {
       if (message) {
         gateError.textContent = message;
@@ -80,9 +83,11 @@
     document.body.classList.remove('locked');
     gateError.hidden = true;
     gateInput.value = '';
-    fileSignature = '';
+    fileSignature = null;
     refreshStatus();
     refreshFiles();
+    textSection.hidden = false;
+    refreshText();
   }
 
   function submitToken() {
@@ -334,7 +339,9 @@
 
       xhr.upload.onprogress = function (event) {
         if (!event.lengthComputable) return;
-        applyProgress(entry, event.loaded, event.total);
+        // 浏览器的进度包含 multipart 边界与表单字段，按比例折算为文件字节数。
+        var loaded = event.total ? Math.round(entry.size * (event.loaded / event.total)) : 0;
+        applyProgress(entry, loaded, entry.size);
       };
 
       xhr.onload = function () {
@@ -378,7 +385,6 @@
 
   function applyProgress(entry, loaded, total) {
     entry.uploaded = loaded;
-    if (total && total !== entry.size) entry.size = total;
 
     var percent = total > 0 ? Math.min(100, (loaded / total) * 100) : 0;
     entry.node.bar.style.width = percent.toFixed(1) + '%';
@@ -535,7 +541,7 @@
 
   /* ------------------------------------------------ 手机文件列表 */
 
-  var fileSignature = '';
+  var fileSignature = null;
 
   function extensionLabel(name) {
     var index = (name || '').lastIndexOf('.');
@@ -646,7 +652,7 @@
   }
 
   filesRefresh.addEventListener('click', function () {
-    fileSignature = '';
+    fileSignature = null;
     refreshFiles();
   });
 
@@ -661,6 +667,99 @@
       setTimeout(next, 600);
     })();
   });
+
+  /* ------------------------------------------------ 共享文本 */
+
+  var textSection = document.getElementById('text-section');
+  var editor = document.getElementById('shared-text');
+  var send = document.getElementById('text-send');
+  var reset = document.getElementById('text-reset');
+  var copy = document.getElementById('text-copy');
+  var clear = document.getElementById('text-clear');
+  var hint = document.getElementById('text-status');
+  var latest = '';
+  var base = '';
+  var sending = false;
+  var reading = false;
+  var readFailed = false;
+  var textRequest = 0;
+
+  function renderText() {
+    var dirty = editor.value !== latest;
+    if (!dirty) base = latest;
+    reset.hidden = !dirty;
+    reset.disabled = sending;
+    clear.disabled = copy.disabled = !editor.value;
+    send.disabled = sending || !dirty;
+    send.textContent = sending ? '发送中…' : dirty && !editor.value ? '发送空白' : '发送';
+    hint.textContent = !dirty ? '本次服务内共享 · 64 KB' :
+      base !== latest ? '其他设备已更新，发送将覆盖' : '尚未发送';
+  }
+
+  // 发送时作废较早的读取。请求期间继续输入的内容也要保留。
+  async function syncText(write) {
+    var id = ++textRequest;
+    var value = editor.value;
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 10000);
+    if (write) sending = true;
+    else reading = true;
+    if (write) renderText();
+    try {
+      var response = await fetch('/api/text', {
+        method: write ? 'POST' : 'GET',
+        body: write ? value : undefined,
+        signal: controller.signal,
+        cache: 'no-store'
+      });
+      if (id !== textRequest) return;
+      if (response.status === 403) return showGate();
+      if (!response.ok) throw new Error(String(response.status));
+      var incoming = write ? value : await response.text();
+      if (id !== textRequest) return;
+      if (!write && !readFailed && latest === incoming) return;
+      readFailed = false;
+      if (write) base = value;
+      else if (editor.value === latest && incoming !== latest) editor.value = incoming;
+      latest = incoming;
+      sending = false;
+      renderText();
+    } catch (error) {
+      if (id !== textRequest) return;
+      sending = false;
+      renderText();
+      readFailed = !write;
+      hint.textContent = write ? '发送失败，请重试' : '同步失败，正在重试';
+    } finally {
+      clearTimeout(timer);
+      if (!write) reading = false;
+    }
+  }
+
+  function refreshText() {
+    if (authenticated && !document.hidden && !reading && !sending) syncText(false);
+  }
+
+  editor.addEventListener('input', renderText);
+  reset.onclick = function () { editor.value = latest; renderText(); };
+  clear.onclick = function () { editor.value = ''; renderText(); editor.focus(); };
+  send.onclick = function () {
+    if (new Blob([editor.value]).size > 65536) {
+      hint.textContent = '文本超过 64 KB，请缩短后重试';
+      return;
+    }
+    syncText(true);
+  };
+  copy.onclick = function () {
+    // 局域网 HTTP 页面通常无法使用异步剪贴板接口。
+    editor.select();
+    var copied = false;
+    try { copied = document.execCommand('copy'); } catch (_) {}
+    hint.textContent = copied ? '已复制' : '文本已选中，请手动复制';
+  };
+  renderText();
+  document.addEventListener('visibilitychange', refreshText);
+  setInterval(refreshText, 2000);
 
   /* ------------------------------------------------ 状态轮询 */
 
@@ -690,7 +789,7 @@
   }
 
   window.addEventListener('beforeunload', function (event) {
-    if (running) {
+    if (running || editor.value !== latest) {
       event.preventDefault();
       event.returnValue = '';
       return '';

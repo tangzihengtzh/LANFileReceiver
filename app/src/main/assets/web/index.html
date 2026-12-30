@@ -98,6 +98,25 @@
       <ul class="queue" id="queue-list"></ul>
     </section>
 
+    <section class="panel" id="text-section" hidden>
+      <div class="panel-head">
+        <h2>共享文本</h2>
+        <div class="panel-tools">
+          <button class="btn btn-ghost" id="text-copy" type="button">复制</button>
+          <button class="btn btn-ghost" id="text-clear" type="button">清空</button>
+        </div>
+      </div>
+      <textarea id="shared-text" rows="4" aria-label="共享文本" autocomplete="off"
+                placeholder="输入或粘贴文本，点击发送即可共享"></textarea>
+      <div class="panel-head">
+        <span class="summary" role="status" id="text-status"></span>
+        <div class="panel-tools">
+          <button class="btn btn-ghost" id="text-reset" type="button" hidden>恢复最新</button>
+          <button class="btn btn-primary" id="text-send" type="button" disabled>发送</button>
+        </div>
+      </div>
+    </section>
+
     <section class="panel" id="files-section">
       <div class="panel-head">
         <h2>手机上的文件</h2>

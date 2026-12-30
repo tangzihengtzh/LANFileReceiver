@@ -1,113 +1,126 @@
-﻿# LANFileReceiver · 局域网文件接收
+﻿# LANFileReceiver · 局域网文件与文本共享
 
-把 Android 手机变成局域网文件接收端：手机开热点，电脑用浏览器打开手机显示的地址，拖入文件即保存到手机 `Download/LANTransfer/`；反向也能把手机上的照片或任意文件下载到电脑。全程局域网直传，无需数据线、客户端或云服务。
+在 Android 手机上启动接收服务，用电脑浏览器打开手机显示的地址，就能互传文件、照片和文字。两台设备连到同一个 Wi-Fi 或使用手机热点即可。网页随 APK 一起安装，电脑无需安装客户端，也不需要云服务。
 
-Turn your Android phone into a LAN file receiver: start a hotspot, open the address shown on the phone in any browser, drag & drop files — they land in `Download/LANTransfer/`. The reverse direction works too: pick photos or any other file on the phone and download it to your PC. Everything stays on your LAN — no cable, no client, no cloud.
+**v0.4 新增快捷文本共享区。** 在电脑上粘贴一段地址、链接或多行笔记，点「发送」，就能在手机上直接复制。手机也可以发回电脑。
 
-> **版本 / Version**：v0.3 — 双向传输：电脑 → 手机 任意文件，手机 → 电脑 照片与任意文件
+Share files and text between Android and a desktop browser over Wi-Fi or a phone hotspot. Open the address shown on the phone, enter the four-digit token and use **共享文本** (Shared text) to send a note in either direction. The web interface runs on the phone and works offline.
 
-## 界面 / Screenshots
+<p align="center">
+  <a href="docs/screenshots/android-text.png"><img src="docs/screenshots/android-text.png" width="36%" alt="Android 端的共享文本、文件选择按钮和两条已完成的传输记录"></a>
+  &nbsp;
+  <a href="docs/screenshots/browser.png"><img src="docs/screenshots/browser.png" width="56%" alt="电脑浏览器已上传骑行计划与装备清单，共享文本中显示同一段骑行通知"></a>
+</p>
 
-<img width="1280" height="2772" alt="Screenshot_2026-09-16-11-02-19-023_com lanfile tr" src="https://github.com/user-attachments/assets/bb8c3a69-7942-405f-913a-497f5ef9ec84" />
-<img width="1230" height="640" alt="Screenshot 2026-09-16 131835" src="https://github.com/user-attachments/assets/9dfc77ef-e8f3-4a2d-948e-e4753b681f61" />
+<p align="center"><sub>Android 16 模拟器与 Chrome 实际运行截图。点击图片查看原图。</sub></p>
 
-## 使用 / Usage
+## 快速开始 / Quick start
 
-1. 手机开启热点，电脑连接该热点
-2. 手机上点击「启动文件接收」，记下显示的地址和 4 位 Token
-3. 电脑浏览器打开 `http://192.168.x.x:8080`，在输入框中填入 Token
-4. 拖拽或选择文件上传；手机端的照片与文件可在网页「手机上的文件」中下载
+1. 手机和电脑连接同一个允许设备互访的 Wi-Fi，或让电脑连上手机热点。
+2. 打开手机上的「局域网文件接收」，点 **启动文件接收**，找到「电脑访问地址」和 4 位 **访问 Token**。
+3. 在电脑浏览器中打开手机显示的完整地址（含 `http://` 和端口），输入这 4 位数字。默认端口是 `8080`，可在手机设置中修改，重启接收服务后生效。
+4. 在两端使用「共享文本」或传输文件。用完后在手机上点 **停止文件接收**。
 
-## 特性 / Features
+<details>
+<summary>在哪里查看手机的访问地址和 Token？</summary>
 
-- **零客户端**：电脑只需 Chrome / Edge / Firefox
-- **完全离线**：网页资源全部打包进 APK，不依赖 CDN，不向互联网发送数据
-- **拖拽上传**：支持拖拽与多选，串行队列，实时显示进度、速度与剩余时间
-- **大文件友好**：全链路流式传输，1 GB 文件内存占用恒定（约 135 MB PSS）
-- **文件名安全**：中文名不乱码，重名自动编号 `name (1).ext`，绝不覆盖
-- **地址自动探测**：排除 VPN / 回环 / IPv6 / 蜂窝，给出可用局域网 IPv4
-- **Token 不进网址**：打开页面弹出输入框，校验通过后下发会话 Cookie
-- **后台不中断**：服务器运行在前台服务中，切后台或锁屏传输继续
-- **双向传输**：手机选照片或任意文件，电脑网页直接预览并下载
-- **异常健壮**：断网、存储失败、空间不足均记录失败并清理临时文件
+截图中的地址属于模拟器，示例 Token 已失效。请使用自己手机上显示的值。
 
-- **No client** — any browser works
-- **Fully offline** — web assets are bundled in the APK; nothing is sent to the internet
-- **Drag & drop** with a serial queue, live progress, speed and ETA
-- **Large files** — fully streaming; 1 GB keeps memory flat (~135 MB PSS)
-- **Safe filenames** — UTF-8 preserved, duplicates become `name (1).ext`, never overwritten
-- **Auto address detection** — skips VPN / loopback / IPv6 / cellular
-- **No token in the URL** — a prompt appears on load, then a session cookie is issued
-- **Runs in the background** via a foreground service
-- **Two-way** — pick photos or any file on the phone, preview and download it on the PC
-- **Fails cleanly** on disconnects, storage errors and low disk space
+<img src="docs/screenshots/android-connect.png" width="340" alt="启动接收后，手机显示当前访问地址、四位 Token 和其他可用地址">
 
-## HTTP 接口 / API
+</details>
 
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| GET | `/` | 上传页面（公开，不含 Token） |
-| GET | `/app.js`、`/style.css` | 内置静态资源 |
-| POST | `/api/auth` | 提交 4 位 Token 换取会话 Cookie |
-| GET | `/api/status` | 服务器状态、设备名、地址 |
-| GET | `/api/transfers` | 本次运行期间的传输记录 |
-| POST | `/api/upload` | `multipart/form-data` 流式上传（单/多文件） |
-| GET | `/api/files` | 手机端已选文件列表 |
-| GET | `/api/files/{id}` | 下载原始文件 |
-| GET | `/api/files/{id}/thumb` | 图片缩略图（非图片返回 415） |
+> **仅在可信局域网内使用。** HTTP 传输未加密。通过验证的设备都能读写共享文本、上传文件，并下载你在手机上选中的文件。请勿共享密码等敏感信息。
 
-除 `/` 与静态资源外均需鉴权：浏览器用会话 Cookie，脚本可用 `X-Auth-Token` 请求头。
-Token 每次启动服务器重新生成，重启后会话失效，网页会自动重新弹出输入框；同一 IP 连续 10 次失败锁定 30 秒。
+## 快捷文本共享区 / Shared text
 
-## 技术栈 / Tech Stack
+| 操作 | 效果 |
+| --- | --- |
+| 输入或粘贴文字，点「发送」 | 整段替换共享文本。网页在前台时每 2 秒检查一次更新。 |
+| 点「复制」 | 复制当前输入框里的文字，包括尚未发送的编辑。 |
+| 点「恢复最新」 | 放弃本机草稿，显示其他设备最近发送的内容。 |
+| 点「清空」，再点「发送空白」 | 第一步只清空本机输入框，第二步才清除共享内容。 |
 
-Kotlin · Jetpack Compose · MVVM · Coroutines / StateFlow · Foreground Service · MediaStore
+每次启动服务都会创建一份空白文本，最多 **64 KiB**（按 UTF-8 字节数计算）。多台设备同时编辑时，未发送的草稿会保留在本机。如果其他设备已更新，界面会提示覆盖风险。最后一次成功发送的内容生效，系统不会自动合并。
 
-HTTP 服务器与 `multipart/form-data` 解析器为自研实现（无第三方网络库），数据从 socket 直接写入目标文件，缓冲区固定 256 KB。
+共享文本只保存在服务内存中。**停止服务前请复制需要保留的内容。** 停止服务会清空共享文本并使浏览器会话失效，已保存到手机的文件会保留。
 
-## 文件保存 / Storage
+Tap **发送** (Send) to replace the shared text or **复制** (Copy) to copy the current field. Unsent edits stay local. The last successful send wins. The phone clears the shared text when the service stops.
 
-- Android 10+：`MediaStore.Downloads`，以 `IS_PENDING` 充当临时文件，写完才对外可见，无需存储权限
-- Android 9 及以下：写入公共下载目录，先写 `.tmp` 再重命名
+## 双向文件传输 / File transfer
 
-## 构建 / Build
+| 方向 | 操作 |
+| --- | --- |
+| 电脑 → 手机 | 拖入文件或点「选择文件」。支持多选，网页依次上传并显示进度、速度和预计剩余时间。 |
+| 手机 → 电脑 | 在「发送文件到电脑」中点「选择照片」或「选择文件」。在网页的「手机上的文件」中预览图片、单独下载或点「全部下载」。 |
+
+手机收到的文件保存在 **`Download/LANTransfer/`**。同名文件会自动编号，例如 `计划 (1).txt`。传输记录和供下载的文件列表仅保存在应用内存中，进程结束后会清空。目前不支持断点续传。
+
+Drag files into the browser to upload them to `Download/LANTransfer/`. To download from Android, select photos or files on the phone, then find them under **手机上的文件** (Files on the phone) in your browser.
+
+## 后台接收与连接排查 / Troubleshooting
+
+- **打不开页面**　确认电脑和手机能互相访问，浏览器地址使用 `http://`。有多个网卡时，试试手机列出的「其他可用地址」。访客 Wi-Fi 可能隔离设备，可改用手机热点。
+- **重新要求输入 Token**　每次启动服务都会生成新的 4 位数字。浏览器会话最长有效 12 小时，重启服务后需要重新验证。同一 IP 连续输错 10 次，需等待 30 秒再试。
+- **熄屏后传输暂停**　服务运行时应用会请求保持 CPU 唤醒，屏幕仍可关闭。可点「允许后台运行」，按系统提示调整电池优化，并检查手机热点是否自动关闭。强行停止应用或断开网络会中断传输。
+- **结束传输**　允许通知后也能从通知栏停止服务。长时间等待连接会增加耗电，建议用完即停。
+
+## 构建与安装 / Build
+
+项目使用 Kotlin、Jetpack Compose 和 Gradle Wrapper，支持 Android 7.0 及以上（`minSdk 24`，`targetSdk 36`）。在 Windows 上准备 JDK 17 或兼容的新版 JDK、Android SDK Platform 36 和 Platform-Tools。设置 `ANDROID_HOME` 或在 `local.properties` 中指定 `sdk.dir`。
+
+在项目根目录运行以下 PowerShell 命令。安装前先启动模拟器，或连接已启用 USB 调试的手机。
 
 ```powershell
-.\gradlew.bat assembleDebug
+.\gradlew.bat :app:assembleDebug
 adb install -r .\app\build\outputs\apk\debug\app-debug.apk
 ```
 
-JDK 17+、Android SDK Platform 36、Build-Tools 37.0.0；minSdk 24 / targetSdk 36。
+<details>
+<summary>小米 / Redmi 出现 <code>INSTALL_FAILED_USER_RESTRICTED</code></summary>
 
-> 小米 / Redmi 若报 `INSTALL_FAILED_USER_RESTRICTED`：
->
-> ```powershell
-> adb push .\app\build\outputs\apk\debug\app-debug.apk /data/local/tmp/lan.apk
-> adb shell pm install -r -t /data/local/tmp/lan.apk
-> ```
+检查手机的 USB 安装设置和授权提示，再尝试手动安装。
 
-## 权限 / Permissions
+```powershell
+adb push .\app\build\outputs\apk\debug\app-debug.apk /data/local/tmp/lan.apk
+adb shell pm install -r -t /data/local/tmp/lan.apk
+```
 
-仅 `INTERNET`、`ACCESS_NETWORK_STATE`、`ACCESS_WIFI_STATE`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_DATA_SYNC`、`POST_NOTIFICATIONS`，以及 Android 9 及以下需要的 `WRITE_EXTERNAL_STORAGE`。不申请定位、通讯录、短信、相机、麦克风。
+</details>
 
-## 已知限制 / Limitations
+## HTTP 接口 / API
 
-- 不负责开关热点，需手动开启
-- 传输记录与共享文件列表仅存内存，进程结束即清空
-- 暂无断点续传与二维码
+网页、脚本和样式随应用打包。浏览器向 `/api/auth` 提交 Token 后使用会话 Cookie，Token 不出现在网址中。脚本也可直接用 `X-Auth-Token` 请求头访问受保护的接口。
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| GET | `/`、`/app.js`、`/style.css` | 公开网页与静态资源 |
+| POST | `/api/auth` | 提交 4 位 Token，获取会话 Cookie |
+| GET | `/api/status` | 服务状态、版本、设备名、地址和端口 |
+| GET | `/api/text` | 读取当前 UTF-8 纯文本 |
+| POST | `/api/text` | 用请求体替换文本，空请求体清空。成功返回 `204`，超过 65,536 字节返回 `413` |
+| GET | `/api/transfers` | 读取传输记录 |
+| POST | `/api/upload` | 通过 `multipart/form-data` 流式上传文件 |
+| GET | `/api/files` | 列出手机上选中的文件 |
+| GET | `/api/files/{id}` | 下载原始文件 |
+| GET | `/api/files/{id}/thumb` | 获取图片缩略图，非图片返回 `415` |
+
+## 实现与权限 / Implementation
+
+应用使用 Coroutines 和 StateFlow 更新界面。内置 HTTP 服务和 `multipart/form-data` 解析器按块处理上传内容，文件写入缓冲区为 256 KiB，无需将整个文件读入内存。
+
+- Android 10 及以上通过 `MediaStore.Downloads` 保存文件，写完后解除 `IS_PENDING` 状态。Android 9 及以下需要 `WRITE_EXTERNAL_STORAGE`，先写入临时文件，再重命名。
+- 网络访问与地址检测使用 `INTERNET`、`ACCESS_NETWORK_STATE`、`ACCESS_WIFI_STATE`。跨设备前台服务声明 `CHANGE_NETWORK_STATE`、`FOREGROUND_SERVICE` 和 `FOREGROUND_SERVICE_CONNECTED_DEVICE`。
+- `WAKE_LOCK` 用于熄屏接收，`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 用于打开系统授权界面。Android 13 及以上会请求 `POST_NOTIFICATIONS`，方便从通知栏停止服务。
 
 ## 版本 / Versions
 
-| 版本 | 内容 |
-|---|---|
-| **v0.3** | 手机端除照片外还可选择任意文件发送到电脑；接口 `/api/photos` 更名为 `/api/files` |
-| **v0.2** | Token 改为网页输入框 + 会话 Cookie，不再出现在网址中 |
-| **v0.1** | 手机 → 电脑照片传输；Token 改为 4 位数字 |
-| **v0** | 首个版本：手机作为局域网文件接收端，浏览器拖拽上传 |
+| 版本 | 主要功能 |
+| --- | --- |
+| **v0.4** | 手机和网页双向共享文本，保留本机草稿，支持后台与熄屏接收 |
+| v0.3 | 手机可选择任意文件供电脑下载，接口由 `/api/photos` 更名为 `/api/files` |
+| v0.2 | 网页输入 Token，使用会话 Cookie 验证 |
+| v0.1 | 支持从手机下载照片到电脑，Token 改为 4 位数字 |
+| v0 | 电脑浏览器拖拽上传文件到手机 |
 
-```bash
-git checkout v0     # 第一个版本
-git checkout v0.1   # 双向传输
-git checkout v0.2   # Token 输入框
-git checkout v0.3   # 文件传输
-```
+可用 `git switch --detach v0.4` 查看对应版本，执行 `git switch main` 返回主分支。

@@ -62,7 +62,8 @@ data class ServerState(
     val port: Int = 8080,
     val token: String = "",
     val addresses: List<LanAddress> = emptyList(),
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val sharedText: SharedText? = null
 ) {
     val recommendedAddress: LanAddress?
         get() = addresses.firstOrNull()
